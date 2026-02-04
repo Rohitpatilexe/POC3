@@ -1,44 +1,42 @@
 using Microsoft.AspNetCore.Mvc;
 using CompanyApi.Models;
 using CompanyApi.Repositories;
+using Microsoft.AspNetCore.Authorization;
 
 namespace CompanyApi.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize] 
     public class EmployeesController : ControllerBase
     {
-        private readonly IEmployeeRepository _repository;
+        private readonly IUnitOfWork _unitOfWork;
 
-        public EmployeesController(IEmployeeRepository repository)
+        public EmployeesController(IUnitOfWork unitOfWork)
         {
-            _repository = repository;
+            _unitOfWork = unitOfWork;
         }
 
-        // GET: api/employees
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<Employee>>> GetEmployees()
+        public async Task<IActionResult> GetAll()
         {
-            return Ok(await _repository.GetAllAsync());
+            // We access the specific repository via the UnitOfWork property
+            return Ok(await _unitOfWork.Employees.GetAllAsync());
         }
 
-        // GET: api/employees/5
-        [HttpGet("{id}")]
-        public async Task<ActionResult<Employee>> GetEmployee(int id)
-        {
-            var employee = await _repository.GetByIdAsync(id);
-            if (employee == null) return NotFound();
-            return Ok(employee);
-        }
-
-        // POST: api/employees
         [HttpPost]
-        public async Task<ActionResult<Employee>> CreateEmployee(Employee employee)
+        public async Task<IActionResult> Create(Employee employee)
         {
-            await _repository.AddAsync(employee);
-            
-            // Returns 201 Created and the location of the new item
-            return CreatedAtAction(nameof(GetEmployee), new { id = employee.Id }, employee);
+            var department = await _unitOfWork.Departments.GetByIdAsync(employee.DepartmentId);
+            if (department == null)
+            {
+                return BadRequest("Invalid Department ID. This department does not exist.");
+            }
+            await _unitOfWork.Employees.AddAsync(employee);
+            department.CurrentHeadCount += 1; 
+            await _unitOfWork.CompleteAsync();
+
+            return CreatedAtAction(nameof(GetAll), new { id = employee.Id }, employee);
         }
     }
 }
